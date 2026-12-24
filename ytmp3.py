@@ -123,11 +123,41 @@ def _yt_dlp_cmd(extra_args: list[str], url: str) -> list[str]:
     return cmd
 
 
+def _format_ytdlp_error(err: str) -> str:
+    """Append clear cookie/browser instructions when yt-dlp hits YouTube bot checks or locked cookies."""
+    lower = err.lower()
+    if "could not copy" in lower and "cookie" in lower:
+        return (
+            f"{err}\n\n"
+            "[Dica] O navegador está aberto e travou o banco de cookies.\n"
+            "Feche completamente o navegador (inclusive em segundo plano) e tente novamente, "
+            "ou exporte os cookies para 'cookies.txt' na pasta da skill (ou defina YTMP3_COOKIES)."
+        )
+    if any(
+        marker in lower
+        for marker in (
+            "sign in to confirm",
+            "not a bot",
+            "use --cookies",
+            "http error 429",
+            "too many requests",
+        )
+    ):
+        return (
+            f"{err}\n\n"
+            "[Dica] O YouTube bloqueou o download (verificação anti-bot / 429). Para contornar:\n"
+            "1. Exporte seus cookies do YouTube para 'cookies.txt' na pasta do projeto "
+            "(ou defina a variável de ambiente YTMP3_COOKIES); OU\n"
+            "2. Defina YTMP3_COOKIES_BROWSER=chrome (ou edge/firefox) e FECHE completamente o navegador antes de rodar."
+        )
+    return err
+
+
 def _run(cmd: list[str]) -> subprocess.CompletedProcess:
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode != 0:
         err = result.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(err or "yt-dlp failed")
+        raise RuntimeError(_format_ytdlp_error(err) if err else "yt-dlp failed")
     return result
 
 

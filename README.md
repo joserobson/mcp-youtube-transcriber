@@ -101,6 +101,26 @@ python ytmp3.py auto "https://youtube.com/watch?v=XYZ" 0:00-1:30 4:00-end -o "ed
 
 ---
 
+## 🎙️ Podcast / Lecture Summary Video Pipeline
+
+In addition to MP3 download and Whisper transcription, the project includes a pipeline to turn YouTube talks/lectures into narrated 1080p summary videos:
+
+- **Clean Transcript Fast Path (`ytmp3.py`):** `extract_clean_transcript` uses `youtube-transcript-api` + public `oEmbed` metadata (avoiding `yt-dlp` bot checks when captions exist), with fallback to `yt-dlp` VTT and Whisper.
+- **Script Generation (`podcast_generator.py`):** Structured prompt rules for the environment LLM (no external LLM API key required), plus `build_translation_prompt` to adapt scripts to other languages.
+- **TTS & 1080p Video (`tts_video.py`):** Supports `edge-tts`, `openai`, and `elevenlabs`, generates a 1920x1080 cover (with optional `translated_title`), and applies `pt-BR` pronunciation hints for technical terms.
+- **Optional YouTube Upload (`youtube_uploader.py`):** Uploads the generated MP4 via YouTube Data API v3 (`private` or `unlisted` only) using `client_secrets.json` (OAuth 2.0 Desktop app).
+
+---
+
+## 🍪 Troubleshooting YouTube Bot Checks (`cookies.txt`)
+
+If `yt-dlp` is blocked by YouTube (`Sign in to confirm you're not a bot` or `HTTP Error 429`), you can bypass it using cookies:
+
+1. **Recommended (`cookies.txt`):** Export your YouTube session cookies from your browser (e.g., using *Get cookies.txt LOCALLY*) and save the file as `cookies.txt` inside `youtube-transcriber-skill/` (or set the `YTMP3_COOKIES` environment variable).
+2. **Browser Cookies (`YTMP3_COOKIES_BROWSER`):** Set `YTMP3_COOKIES_BROWSER=chrome` (or `edge` / `firefox`). **Important:** You must **close the browser completely** (including background processes) before running, otherwise the browser locks its cookie database.
+
+---
+
 ## 📜 License
 
 Feel free to use, modify, and push to your GitHub!
