@@ -1,14 +1,14 @@
-yt-dlp>=2024.1.0
+yt-dlp>=2026.12.12
 pydub>=0.25.1
 click>=8.1.7
 rich>=13.7.0
-openai-whisper>=20231117
-mcp>=1.1.0
+openai-whisper>=20250625
+mcp>=2.0.0
 
 # Plus: extração limpa, geração de vídeo 1080p e TTS
-youtube-transcript-api>=0.6.2
-edge-tts>=6.1.12
-Pillow>=10.0.0
+youtube-transcript-api>=1.2.6
+edge-tts>=7.4.2
+Pillow>=12.1.1
 
 # Opcionais (instale apenas se usar esses provedores/APIs)
 # google-genai>=1.0.0
