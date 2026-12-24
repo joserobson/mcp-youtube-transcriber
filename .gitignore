@@ -8,6 +8,7 @@ ENV/
 
 # Skill Cache and Outputs
 .cache/
+client_secrets.json
 output/
 *.mp3
 *.mp4
