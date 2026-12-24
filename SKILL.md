@@ -68,6 +68,7 @@ Quando o usuário pedir para transformar uma palestra do YouTube em um vídeo de
      - Texto corrido, didático e fluido para narração (sem bullets, sem markdown, **sem timestamps**).
      - Fidelidade estrita à transcrição (**não inventar** exemplos externos ou fatos ausentes).
    - Valide o roteiro com `validate_podcast_script(script, title, channel, language)` antes de narrar.
+   - *(Reaproveitamento para outros idiomas)*: com o roteiro-base pronto, use `prepare_podcast_translation_prompt(base_script, title, channel, target_language="pt-BR")` para adaptar diretamente sem reextrair do YouTube.
    - *(Opcional)* Para uso autônomo fora do chat, `podcast_generator.py` aceita `GEMINI_API_KEY` ou `OPENAI_API_KEY`.
 3. **Narração TTS + Vídeo MP4 1080p (`tts_video.py`):**
    Chame `create_podcast_video(script_text, title, output_filename, provider="edge-tts", language="pt-BR")`.

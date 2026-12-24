@@ -73,7 +73,8 @@ class TestCleanTranscriptExtraction:
         fake_ytt_cls = MagicMock(return_value=fake_api_instance)
         fake_ytt_mod = MagicMock(YouTubeTranscriptApi=fake_ytt_cls)
 
-        with patch.object(ytmp3, "get_video_metadata", return_value=fake_meta), \
+        with patch.object(ytmp3, "get_video_metadata_oembed", return_value=None), \
+             patch.object(ytmp3, "get_video_metadata", return_value=fake_meta), \
              patch.dict(sys.modules, {"youtube_transcript_api": fake_ytt_mod}):
             result = ytmp3.extract_clean_transcript(SAMPLE_URL, language="pt")
 
@@ -138,3 +139,26 @@ class TestCleanTranscriptExtraction:
         assert result["channel"] == "Canal Whisper"
         assert result["url"] == SAMPLE_URL
         assert result["text"] == "Texto via Whisper sem timestamps."
+
+    def test_fast_path_uses_oembed_without_calling_yt_dlp_when_captions_exist(self):
+        fake_api_instance = MagicMock()
+        fake_api_instance.fetch.return_value = [MagicMock(text="Fast path caption.")]
+        fake_ytt_cls = MagicMock(return_value=fake_api_instance)
+        fake_ytt_mod = MagicMock(YouTubeTranscriptApi=fake_ytt_cls)
+
+        oembed_meta = {
+            "title": "Palestra oEmbed",
+            "channel": "Canal oEmbed",
+            "url": SAMPLE_URL,
+        }
+
+        with patch.dict(sys.modules, {"youtube_transcript_api": fake_ytt_mod}), \
+             patch.object(ytmp3, "get_video_metadata_oembed", return_value=oembed_meta) as mock_oembed, \
+             patch.object(ytmp3, "get_video_metadata", side_effect=AssertionError("Should not call yt-dlp")):
+            result = ytmp3.extract_clean_transcript(SAMPLE_URL, language="pt")
+
+        mock_oembed.assert_called_once_with(SAMPLE_URL)
+        assert result["title"] == "Palestra oEmbed"
+        assert result["channel"] == "Canal oEmbed"
+        assert result["text"] == "Fast path caption."
+        assert result["source"] == "youtube_transcript_api"

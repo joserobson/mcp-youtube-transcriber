@@ -139,6 +139,26 @@ def get_video_title(url: str) -> str:
     return out.splitlines()[0] if out else "audio"
 
 
+def get_video_metadata_oembed(url: str) -> dict[str, str] | None:
+    """Fetch title and channel from YouTube's public oEmbed endpoint without yt-dlp."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    endpoint = "https://www.youtube.com/oembed?" + urllib.parse.urlencode({"url": url, "format": "json"})
+    try:
+        req = urllib.request.Request(endpoint, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return {
+            "title": data.get("title") or "audio",
+            "channel": data.get("author_name") or "Canal desconhecido",
+            "url": url,
+        }
+    except Exception:
+        return None
+
+
 def get_video_metadata(url: str) -> dict[str, str]:
     """Fetch video title, channel name, and canonical URL without downloading."""
     import json
@@ -235,15 +255,19 @@ def extract_clean_transcript(
 ) -> dict[str, str]:
     """Extract clean transcript (no timestamps) trying YouTube captions before Whisper.
 
+    Fast path: youtube-transcript-api + public oEmbed (avoids yt-dlp bot checks when captions exist).
+    Fallback path: yt-dlp subtitles (.vtt) -> Whisper transcription.
     Returns a dict with: title, channel, url, text, source.
     """
-    meta = get_video_metadata(url)
     video_id = _extract_video_id(url)
 
     if video_id:
         api_text = _fetch_transcript_api_text(video_id, language)
         if api_text:
+            meta = get_video_metadata_oembed(url) or get_video_metadata(url)
             return {**meta, "text": api_text, "source": "youtube_transcript_api"}
+
+    meta = get_video_metadata(url)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         vtt_path = _download_subtitles_vtt(url, tmp_dir, language)

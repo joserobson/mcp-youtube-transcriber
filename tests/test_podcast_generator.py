@@ -56,6 +56,25 @@ class TestMandatoryOpeningAndPrompt:
         assert "sem timestamps" in prompt.lower() or "nunca inclua timestamps" in prompt.lower()
         assert "não invente" in prompt.lower()
         assert "texto corrido" in prompt.lower()
+        assert "nomes próprios" in prompt.lower()
+        assert "destaques" in prompt.lower()
+
+    def test_build_translation_prompt_includes_base_script_and_target_opening(self):
+        base_script = "This is an AI-generated lecture summary...\n\nIn this talk..."
+        prompt = podcast_generator.build_translation_prompt(
+            base_script=base_script,
+            title=SAMPLE_META["title"],
+            channel=SAMPLE_META["channel"],
+            target_language="pt-BR",
+        )
+        assert base_script in prompt
+        assert SAMPLE_META["title"] in prompt
+        assert SAMPLE_META["channel"] in prompt
+        assert "pt-br" in prompt.lower()
+        assert "descrição" in prompt.lower()
+        assert "sem timestamps" in prompt.lower() or "nunca inclua timestamps" in prompt.lower()
+        assert "idioma de destino" in prompt.lower()
+        assert "destaques" in prompt.lower()
 
 
 class TestScriptValidation:

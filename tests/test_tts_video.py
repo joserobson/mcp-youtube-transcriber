@@ -35,6 +35,22 @@ class TestTTSProviders:
         assert out_mp3.read_bytes() == b"edge-mp3-data"
         fake_edge_mod.Communicate.assert_called_once()
 
+    def test_pronunciation_hints_adapt_tech_terms_for_pt_only(self):
+        pt_out = tts_video.apply_tts_pronunciation_hints(
+            "Menos tokens, sem bugs no GitHub e com Code Health alto.",
+            language="pt-BR",
+        )
+        assert "tôukens" in pt_out
+        assert "bâgs" in pt_out
+        assert "Guit Râb" in pt_out
+        assert "Côud Rélf" in pt_out
+
+        en_out = tts_video.apply_tts_pronunciation_hints(
+            "Fewer tokens and bugs on GitHub.",
+            language="en",
+        )
+        assert en_out == "Fewer tokens and bugs on GitHub."
+
     def test_openai_tts_provider_synthesizes_mp3(self, tmp_path, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
         out_mp3 = tmp_path / "openai.mp3"
@@ -76,6 +92,18 @@ class TestCoverAndVideoGeneration:
             title="Arquitetura Limpa e Testes Automatizados",
             output_path=cover_path,
             subtitle="Resumo por IA • Canal Dev",
+        )
+        assert result == cover_path
+        assert cover_path.exists()
+        assert cover_path.stat().st_size > 0
+
+    def test_generate_cover_image_supports_translated_title(self, tmp_path):
+        cover_path = tmp_path / "cover_pt.png"
+        result = tts_video.generate_cover_image(
+            title="AI-Friendly Code: The Missing Link",
+            output_path=cover_path,
+            subtitle="Resumo por IA • Canal Dev",
+            translated_title="Código Amigável para IA: O Elo Perdido",
         )
         assert result == cover_path
         assert cover_path.exists()

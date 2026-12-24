@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import tempfile
 import textwrap
@@ -12,9 +13,39 @@ from pathlib import Path
 
 EDGE_DEFAULT_VOICES: dict[str, str] = {
     "pt": "pt-BR-AntonioNeural",
-    "en": "en-US-AndrewNeural",
+    "en": "en-US-GuyNeural",
     "es": "es-ES-AlvaroNeural",
 }
+
+# Phonetic hints applied only when sending Portuguese text to monolingual Edge TTS
+PT_TTS_PRONUNCIATION_MAP: list[tuple[str, str]] = [
+    (r"\bCode Health\b", "Côud Rélf"),
+    (r"\bCode Red\b", "Côud Réd"),
+    (r"\bCode for Machines\b", "Côud fór Machínes"),
+    (r"\bGitHub Actions\b", "Guit Râb Ékchons"),
+    (r"\bGitHub\b", "Guit Râb"),
+    (r"\bStreet Fighter\b", "Strit Fáiter"),
+    (r"\bGOTO\b", "Gôu tu"),
+    (r"\btokens\b", "tôukens"),
+    (r"\btoken\b", "tôuken"),
+    (r"\bbugs\b", "bâgs"),
+    (r"\bbug\b", "bâg"),
+    (r"\bmerge\b", "mêrge"),
+    (r"\bframeworks\b", "frêimuôrks"),
+    (r"\bframework\b", "frêimuôrk"),
+    (r"\bplaybook\b", "plêibuk"),
+    (r"\bMCP\b", "ême cê pê"),
+]
+
+
+def apply_tts_pronunciation_hints(text: str, language: str = "pt-BR") -> str:
+    """Apply lightweight phonetic hints for Portuguese Edge TTS without altering saved scripts."""
+    if not (language or "").lower().startswith("pt"):
+        return text
+    result = text
+    for pattern, replacement in PT_TTS_PRONUNCIATION_MAP:
+        result = re.sub(pattern, replacement, result)
+    return result
 
 
 class TTSProvider(ABC):
@@ -35,9 +66,10 @@ class EdgeTTSProvider(TTSProvider):
         output_mp3.parent.mkdir(parents=True, exist_ok=True)
         lang_prefix = (language or "pt-BR").split("-")[0].lower()
         chosen_voice = voice or EDGE_DEFAULT_VOICES.get(lang_prefix, "pt-BR-AntonioNeural")
+        spoken_text = apply_tts_pronunciation_hints(text, language=language)
 
         async def _run() -> None:
-            communicate = edge_tts.Communicate(text, chosen_voice)
+            communicate = edge_tts.Communicate(spoken_text, chosen_voice)
             await communicate.save(str(output_mp3))
 
         asyncio.run(_run())
@@ -123,8 +155,9 @@ def generate_cover_image(
     title: str,
     output_path: Path,
     subtitle: str = "Resumo em formato de aula • Gerado por IA",
+    translated_title: str | None = None,
 ) -> Path:
-    """Create a 1920x1080 static PNG cover image with the lecture title."""
+    """Create a 1920x1080 static PNG cover image with optional translated main title."""
     from PIL import Image, ImageDraw
 
     output_path = Path(output_path)
@@ -135,14 +168,22 @@ def generate_cover_image(
     draw = ImageDraw.Draw(img)
 
     # Subtle accent bar
-    draw.rectangle([(140, 260), (160, 820)], fill=(56, 189, 248))
+    draw.rectangle([(140, 220), (160, 860)], fill=(56, 189, 248))
 
-    title_font = _load_font(64)
-    sub_font = _load_font(34)
+    title_font = _load_font(62)
+    orig_font = _load_font(30)
+    sub_font = _load_font(32)
 
-    wrapped = textwrap.fill(title.strip(), width=36)
-    draw.multiline_text((210, 320), wrapped, fill=(248, 250, 252), font=title_font, spacing=18)
-    draw.text((210, 760), subtitle, fill=(148, 163, 184), font=sub_font)
+    main_title = (translated_title or title).strip()
+    wrapped_main = textwrap.fill(main_title, width=38)
+    draw.multiline_text((210, 250), wrapped_main, fill=(248, 250, 252), font=title_font, spacing=16)
+
+    if translated_title and translated_title.strip() != title.strip():
+        wrapped_orig = textwrap.fill(f"Original: {title.strip()}", width=72)
+        draw.multiline_text((210, 620), wrapped_orig, fill=(148, 163, 184), font=orig_font, spacing=10)
+        draw.text((210, 780), subtitle, fill=(56, 189, 248), font=sub_font)
+    else:
+        draw.text((210, 760), subtitle, fill=(148, 163, 184), font=sub_font)
 
     img.save(output_path, format="PNG")
     return output_path
@@ -183,6 +224,7 @@ def create_podcast_video(
     language: str = "pt-BR",
     voice: str | None = None,
     subtitle: str = "Resumo em formato de aula • Gerado por IA",
+    translated_title: str | None = None,
     api_key: str | None = None,
     keep_audio: bool = False,
 ) -> dict[str, str]:
@@ -195,7 +237,7 @@ def create_podcast_video(
         mp3_path = out_mp4.with_suffix(".mp3")
         cover_path = out_mp4.with_suffix(".png")
         provider.synthesize(script_text, mp3_path, language=language, voice=voice)
-        generate_cover_image(title, cover_path, subtitle=subtitle)
+        generate_cover_image(title, cover_path, subtitle=subtitle, translated_title=translated_title)
         mux_cover_and_audio(cover_path, mp3_path, out_mp4)
         return {"mp4_path": str(out_mp4), "mp3_path": str(mp3_path), "cover_path": str(cover_path)}
 
@@ -204,7 +246,7 @@ def create_podcast_video(
         mp3_path = tmp / "narration.mp3"
         cover_path = tmp / "cover.png"
         provider.synthesize(script_text, mp3_path, language=language, voice=voice)
-        generate_cover_image(title, cover_path, subtitle=subtitle)
+        generate_cover_image(title, cover_path, subtitle=subtitle, translated_title=translated_title)
         mux_cover_and_audio(cover_path, mp3_path, out_mp4)
 
     return {"mp4_path": str(out_mp4)}

@@ -85,6 +85,17 @@ class TestNewMcpTools:
         assert "Canal Y" in prompt
         assert "Conteúdo da palestra." in prompt
 
+    def test_prepare_podcast_translation_prompt_tool(self):
+        prompt = mcp_server.prepare_podcast_translation_prompt(
+            base_script="English base script.",
+            title="Título X",
+            channel="Canal Y",
+            target_language="pt-BR",
+        )
+        assert "English base script." in prompt
+        assert "Título X" in prompt
+        assert "Canal Y" in prompt
+
     def test_validate_podcast_script_tool(self):
         res_bad = json.loads(
             mcp_server.validate_podcast_script(
@@ -104,10 +115,11 @@ class TestNewMcpTools:
                 title="Título X",
                 output_filename="aula.mp4",
                 provider="edge-tts",
+                translated_title="Título Traduzido",
             )
         parsed = json.loads(out)
         assert parsed["mp4_path"].endswith("aula.mp4")
-        mock_vid.assert_called_once()
+        assert mock_vid.call_args.kwargs["translated_title"] == "Título Traduzido"
 
     def test_upload_youtube_video_tool(self):
         fake_res = {

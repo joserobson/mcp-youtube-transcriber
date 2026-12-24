@@ -64,14 +64,43 @@ def build_podcast_prompt(
         "4. Sem timestamps: NUNCA inclua timestamps (como [00:00] ou 12:34), marcadores de cena, bullets ou markdown.\n"
         "5. Fidelidade estrita: baseie-se EXCLUSIVAMENTE na transcrição fornecida. "
         "NÃO invente exemplos externos, dados, citações ou fatos que não estejam na palestra.\n"
-        "6. Estrutura recomendada: Abertura obrigatória -> Contexto/Tese central -> "
-        "Desenvolvimento organizado dos principais pontos -> Conclusão sintética.\n\n"
+        "6. Naturalidade no idioma e nomes próprios: traduza conceitos descritivos para o idioma de saída "
+        "(ex.: em pt-BR prefira 'análise comportamental de código' e 'programação com agentes'), "
+        "mantendo apenas nomes próprios, nomes de produtos/métricas e termos técnicos inevitáveis (ex.: token, GitHub, Code Health, MCP).\n"
+        "7. Estrutura recomendada: Abertura obrigatória -> Contexto/Tese central -> "
+        "Desenvolvimento organizado dos principais pontos -> Fechamento com Destaques e Pontos Práticos "
+        "(sintetizando em texto corrido de 3 a 5 aprendizados-chave falados na palestra para quem desenvolve software ou estuda IA).\n\n"
         "METADADOS DA PALESTRA:\n"
         f"- Título: {title}\n"
         f"- Canal: {channel}\n"
         f"- URL original: {url}\n\n"
         "TRANSCRIÇÃO LIMPA:\n"
         f"{transcript_text.strip()}\n"
+    )
+
+
+def build_translation_prompt(
+    base_script: str,
+    title: str,
+    channel: str,
+    target_language: str = "pt-BR",
+) -> str:
+    """Build a strict prompt to translate/adapt an already-approved script into another language."""
+    opening = build_mandatory_opening(title=title, channel=channel, language=target_language)
+    return (
+        "PERFIL E PAPEL:\n"
+        "Você é um tradutor e roteirista educacional adaptando um roteiro de aula/podcast já aprovado.\n\n"
+        "REGRAS OBRIGATÓRIAS (SIGA RIGOROSAMENTE):\n"
+        f"1. Idioma de destino: {target_language}.\n"
+        f"2. Abertura obrigatória no idioma de destino:\n   \"{opening}\"\n"
+        "3. Formato: texto corrido, natural e fluido para narração em voz alta (TTS).\n"
+        "4. Sem timestamps: NUNCA inclua timestamps, bullets ou markdown.\n"
+        "5. Naturalidade no idioma de destino: traduza conceitos descritivos para o idioma de destino "
+        "(evitando expressões longas em inglês no meio da frase), mantendo apenas nomes próprios, produtos e termos técnicos inevitáveis (ex.: token, GitHub, Code Health, MCP).\n"
+        "6. Fidelidade estrita e fechamento: traduza e adapte o roteiro-base sem acrescentar exemplos externos, "
+        "garantindo ao final a seção falada de Destaques e Pontos Práticos (em texto corrido) para quem desenvolve software ou estuda IA.\n\n"
+        "ROTEIRO-BASE A TRADUZIR:\n"
+        f"{base_script.strip()}\n"
     )
 
 

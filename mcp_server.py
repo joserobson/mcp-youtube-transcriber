@@ -123,6 +123,27 @@ def prepare_podcast_prompt(
 
 
 @mcp.tool()
+def prepare_podcast_translation_prompt(
+    base_script: str,
+    title: str,
+    channel: str,
+    target_language: str = "pt-BR",
+) -> str:
+    """
+    Gera o prompt para traduzir/adaptar um roteiro já pronto para outro idioma,
+    sem precisar reprocessar a transcrição bruta do YouTube.
+    """
+    import podcast_generator
+
+    return podcast_generator.build_translation_prompt(
+        base_script=base_script,
+        title=title,
+        channel=channel,
+        target_language=target_language,
+    )
+
+
+@mcp.tool()
 def validate_podcast_script(
     script: str,
     title: str,
@@ -154,6 +175,7 @@ def create_podcast_video(
     language: str = "pt-BR",
     voice: str = None,
     subtitle: str = "Resumo em formato de aula • Gerado por IA",
+    translated_title: str = None,
     keep_audio: bool = False,
 ) -> str:
     """
@@ -176,6 +198,7 @@ def create_podcast_video(
         language=language,
         voice=voice,
         subtitle=subtitle,
+        translated_title=translated_title,
         keep_audio=keep_audio,
     )
     return json.dumps(result, ensure_ascii=False)
