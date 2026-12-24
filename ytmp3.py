@@ -19,11 +19,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Fix Windows terminal encoding
-if sys.platform == "win32":
+# Fix Windows terminal encoding (skip when pytest is capturing stdio)
+if sys.platform == "win32" and "pytest" not in sys.modules:
     import io
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "buffer"):
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 import click
 from pydub import AudioSegment
@@ -135,6 +137,137 @@ def get_video_title(url: str) -> str:
     result = _run(cmd)
     out = result.stdout.decode("utf-8", errors="replace").strip()
     return out.splitlines()[0] if out else "audio"
+
+
+def get_video_metadata(url: str) -> dict[str, str]:
+    """Fetch video title, channel name, and canonical URL without downloading."""
+    import json
+
+    cmd = _yt_dlp_cmd(["--dump-single-json", "--no-playlist", "--no-download"], url)
+    result = _run(cmd)
+    raw = result.stdout.decode("utf-8", errors="replace").strip()
+    data = json.loads(raw) if raw else {}
+    return {
+        "title": data.get("title") or "audio",
+        "channel": data.get("channel") or data.get("uploader") or "Canal desconhecido",
+        "url": data.get("webpage_url") or url,
+    }
+
+
+def _clean_vtt_text(raw_vtt: str) -> str:
+    """Strip WebVTT headers, timestamps, HTML/cue tags, and duplicate lines."""
+    import re
+
+    lines: list[str] = []
+    seen_recent: str | None = None
+    timestamp_re = re.compile(r"^\d{2}:\d{2}[:.]\d{2,3}.*-->.*")
+    tag_re = re.compile(r"<[^>]+>")
+
+    for raw_line in raw_vtt.splitlines():
+        line = raw_line.strip()
+        if not line or line == "WEBVTT" or line.startswith(("Kind:", "Language:", "NOTE")):
+            continue
+        if timestamp_re.match(line) or line.isdigit():
+            continue
+        clean_line = tag_re.sub("", line).strip()
+        if not clean_line or clean_line == seen_recent:
+            continue
+        seen_recent = clean_line
+        lines.append(clean_line)
+
+    return re.sub(r"\s+", " ", " ".join(lines)).strip()
+
+
+def _fetch_transcript_api_text(video_id: str, language: str) -> str | None:
+    """Try fetching clean transcript via youtube-transcript-api."""
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+    except ImportError:
+        return None
+
+    lang_candidates = [language, f"{language}-BR", "en"] if language != "auto" else ["pt", "pt-BR", "en"]
+    try:
+        api = YouTubeTranscriptApi()
+        entries = api.fetch(video_id, languages=lang_candidates)
+        parts = [
+            (entry.text if hasattr(entry, "text") else entry.get("text", "")).strip()
+            for entry in entries
+        ]
+        text = " ".join(p for p in parts if p)
+        return text or None
+    except Exception:
+        return None
+
+
+def _download_subtitles_vtt(url: str, tmp_dir: str, language: str) -> Path | None:
+    """Download existing manual or auto-generated VTT subtitles via yt-dlp."""
+    sub_langs = f"{language}.*,{language},en" if language != "auto" else "pt.*,pt,en"
+    out_tmpl = str(Path(tmp_dir) / "subs")
+    cmd = _yt_dlp_cmd(
+        [
+            "--skip-download",
+            "--no-playlist",
+            "--write-subs",
+            "--write-auto-subs",
+            "--sub-langs",
+            sub_langs,
+            "--sub-format",
+            "vtt",
+            "--output",
+            out_tmpl,
+        ],
+        url,
+    )
+    try:
+        _run(cmd)
+    except RuntimeError:
+        return None
+
+    vtt_files = sorted(Path(tmp_dir).glob("*.vtt"))
+    return vtt_files[0] if vtt_files else None
+
+
+def extract_clean_transcript(
+    url: str,
+    language: str = "pt",
+    model: str = "small",
+    force_download: bool = False,
+) -> dict[str, str]:
+    """Extract clean transcript (no timestamps) trying YouTube captions before Whisper.
+
+    Returns a dict with: title, channel, url, text, source.
+    """
+    meta = get_video_metadata(url)
+    video_id = _extract_video_id(url)
+
+    if video_id:
+        api_text = _fetch_transcript_api_text(video_id, language)
+        if api_text:
+            return {**meta, "text": api_text, "source": "youtube_transcript_api"}
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        vtt_path = _download_subtitles_vtt(url, tmp_dir, language)
+        if vtt_path and vtt_path.exists():
+            cleaned = _clean_vtt_text(vtt_path.read_text(encoding="utf-8", errors="replace"))
+            if cleaned:
+                return {**meta, "text": cleaned, "source": "yt_dlp_subtitles"}
+
+    import whisper
+
+    if force_download:
+        cache_file = _cache_path(url)
+        if cache_file and cache_file.exists():
+            cache_file.unlink()
+
+    mp3_path = _resolve_mp3_source(url)
+    whisper_model = whisper.load_model(model)
+    lang_arg = None if language == "auto" else language
+    result = whisper_model.transcribe(mp3_path, language=lang_arg, verbose=False)
+    return {
+        **meta,
+        "text": result["text"].strip(),
+        "source": "whisper",
+    }
 
 
 def download_audio(url: str, output_path: str) -> str:
@@ -673,6 +806,28 @@ def info(file: str):
         f"[bold]Tamanho:[/]    {size_mb:.2f} MB",
         title="ytmp3 info"
     ))
+
+
+@cli.command(name="extract-clean")
+@click.argument("url")
+@click.option("-l", "--language", default="pt", show_default=True, help="Idioma preferido das legendas/áudio.")
+@click.option("-m", "--model", default="small",
+              type=click.Choice(["tiny", "base", "small", "medium", "large"]),
+              show_default=True, help="Modelo Whisper caso precise de fallback.")
+@click.option("-o", "--output", default=None, help="Arquivo JSON opcional para salvar metadados + texto limpo.")
+def extract_clean_cmd(url: str, language: str, model: str, output: str | None):
+    """Extrai transcrição limpa (sem timestamps) e metadados de uma URL do YouTube."""
+    import json
+
+    data = extract_clean_transcript(url=url, language=language, model=model)
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
+    if output:
+        out_path = Path(output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload, encoding="utf-8")
+        console.print(f"[green]✓[/] Transcrição limpa salva em [bold]{out_path}[/] (fonte: {data['source']})")
+    else:
+        click.echo(payload)
 
 
 if __name__ == "__main__":

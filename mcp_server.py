@@ -80,5 +80,135 @@ def auto_youtube_workflow(url: str, segments: list[str], output: str = None) -> 
         args.extend(["-o", output])
     return run_cli_command(args)
 
+
+@mcp.tool()
+def extract_clean_transcript(url: str, language: str = "pt", model: str = "small") -> str:
+    """
+    Extrai transcrição limpa (sem timestamps) e metadados do YouTube.
+    Tenta primeiro legendas existentes (youtube-transcript-api / yt-dlp) e usa Whisper como fallback.
+
+    Args:
+        url: URL do vídeo do YouTube.
+        language: Idioma preferido ('pt', 'en', 'es', 'auto').
+        model: Modelo Whisper caso precise de fallback ('tiny', 'base', 'small', 'medium', 'large').
+    """
+    import json
+    import ytmp3
+
+    data = ytmp3.extract_clean_transcript(url=url, language=language, model=model)
+    return json.dumps(data, ensure_ascii=False)
+
+
+@mcp.tool()
+def prepare_podcast_prompt(
+    transcript_text: str,
+    title: str,
+    channel: str,
+    url: str,
+    language: str = "pt-BR",
+) -> str:
+    """
+    Gera o prompt com regras rígidas e perfil editorial para a LLM do ambiente (Antigravity/Claude/Codex)
+    produzir o roteiro de aula/podcast sem timestamps e sem inventar exemplos externos.
+    """
+    import podcast_generator
+
+    return podcast_generator.build_podcast_prompt(
+        transcript_text=transcript_text,
+        title=title,
+        channel=channel,
+        url=url,
+        language=language,
+    )
+
+
+@mcp.tool()
+def validate_podcast_script(
+    script: str,
+    title: str,
+    channel: str,
+    language: str = "pt-BR",
+) -> str:
+    """
+    Valida se o roteiro gerado segue todas as regras (abertura obrigatória com créditos,
+    aviso de IA, menção ao link na descrição e ausência de timestamps).
+    """
+    import json
+    import podcast_generator
+
+    errors = podcast_generator.validate_script(
+        script=script,
+        title=title,
+        channel=channel,
+        language=language,
+    )
+    return json.dumps({"valid": len(errors) == 0, "errors": errors}, ensure_ascii=False)
+
+
+@mcp.tool()
+def create_podcast_video(
+    script_text: str,
+    title: str,
+    output_filename: str = "podcast.mp4",
+    provider: str = "edge-tts",
+    language: str = "pt-BR",
+    voice: str = None,
+    subtitle: str = "Resumo em formato de aula • Gerado por IA",
+    keep_audio: bool = False,
+) -> str:
+    """
+    Converte o roteiro em MP3 via TTS ('edge-tts', 'openai' ou 'elevenlabs')
+    e gera um vídeo MP4 1080p com capa estática contendo o título da palestra.
+    """
+    import json
+    from pathlib import Path
+    import tts_video
+
+    out_path = Path(BASE_DIR) / "output" / Path(output_filename).name
+    if not str(out_path).lower().endswith(".mp4"):
+        out_path = out_path.with_suffix(".mp4")
+
+    result = tts_video.create_podcast_video(
+        script_text=script_text,
+        title=title,
+        output_mp4=out_path,
+        provider_name=provider,
+        language=language,
+        voice=voice,
+        subtitle=subtitle,
+        keep_audio=keep_audio,
+    )
+    return json.dumps(result, ensure_ascii=False)
+
+
+@mcp.tool()
+def upload_youtube_video(
+    video_path: str,
+    title: str,
+    original_title: str,
+    channel: str,
+    original_url: str,
+    privacy_status: str = "private",
+    extra_notes: str = "",
+) -> str:
+    """
+    Envia o vídeo MP4 para o YouTube via YouTube Data API v3 como 'private' ou 'unlisted',
+    preenchendo título e descrição com créditos e link original.
+    """
+    import json
+    import youtube_uploader
+
+    result = youtube_uploader.upload_video(
+        video_path=video_path,
+        title=title,
+        original_title=original_title,
+        channel=channel,
+        original_url=original_url,
+        privacy_status=privacy_status,
+        extra_notes=extra_notes,
+    )
+    return json.dumps(result, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
