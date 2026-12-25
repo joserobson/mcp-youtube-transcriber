@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 EDGE_DEFAULT_VOICES: dict[str, str] = {
-    "pt": "pt-BR-AntonioNeural",
+    "pt": "pt-BR-ThalitaMultilingualNeural",
     "en": "en-US-GuyNeural",
     "es": "es-ES-AlvaroNeural",
 }
@@ -65,7 +65,7 @@ class EdgeTTSProvider(TTSProvider):
         output_mp3 = Path(output_mp3)
         output_mp3.parent.mkdir(parents=True, exist_ok=True)
         lang_prefix = (language or "pt-BR").split("-")[0].lower()
-        chosen_voice = voice or EDGE_DEFAULT_VOICES.get(lang_prefix, "pt-BR-AntonioNeural")
+        chosen_voice = voice or EDGE_DEFAULT_VOICES.get(lang_prefix, "pt-BR-ThalitaMultilingualNeural")
         spoken_text = apply_tts_pronunciation_hints(text, language=language)
 
         async def _run() -> None:
