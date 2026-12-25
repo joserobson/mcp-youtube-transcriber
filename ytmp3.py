@@ -106,14 +106,18 @@ def _yt_dlp_cmd(extra_args: list[str], url: str) -> list[str]:
     if node_path:
         cmd += ["--js-runtimes", f"node:{node_path}", "--remote-components", "ejs:github"]
 
-    # Avoid HTTP 429 on webpage/initial_data endpoints and web client bot check
-    cmd += [
-        "--extractor-args",
-        "youtube:player_client=android;player_skip=webpage,initial_data,configs",
-    ]
-
     cookies_file = os.environ.get("YTMP3_COOKIES") or str(Path(__file__).parent / "cookies.txt")
     cookies_browser = os.environ.get("YTMP3_COOKIES_BROWSER")
+    has_cookies = Path(cookies_file).is_file() or bool(cookies_browser)
+
+    # Avoid HTTP 429 on webpage/initial_data endpoints when running without cookies
+    # (android client does not support cookies, so skip forcing it when cookies are present)
+    if not has_cookies:
+        cmd += [
+            "--extractor-args",
+            "youtube:player_client=android;player_skip=webpage,initial_data,configs",
+        ]
+
     if Path(cookies_file).is_file():
         cmd += ["--cookies", cookies_file]
     elif cookies_browser:
